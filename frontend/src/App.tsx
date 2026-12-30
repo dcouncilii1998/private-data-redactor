@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { ChangeEvent, useState } from "react";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
@@ -6,6 +6,8 @@ const EXAMPLE = `Hi, my name is Karen Whitfield and I am writing about my file.
 You can reach me at (204) 555-0143 or karen.whitfield@example.com.
 I live at 48 Maple Street, Dauphin, MB R7N 1A1.
 My SIN is 046 454 286 and my card number is 4111 1111 1111 1111.`;
+
+const SERVER_ERROR = "Could not reach the server. Check that it is running and try again.";
 
 type Segment = { text: string; label: string | null };
 
@@ -22,6 +24,27 @@ export default function App() {
     setError("");
   }
 
+  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    updateText("");
+    setLoading(true);
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      const response = await fetch(`${API_URL}/extract`, { method: "POST", body: form });
+      const data = await response.json();
+      if (response.ok) setText(data.text);
+      else setError(data.detail);
+    } catch {
+      setError(SERVER_ERROR);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleRedact() {
     setLoading(true);
     setError("");
@@ -36,16 +59,28 @@ export default function App() {
       const data = await response.json();
       setSegments(data.segments);
     } catch {
-      setError("Could not reach the server. Check that it is running and try again.");
+      setError(SERVER_ERROR);
     } finally {
       setLoading(false);
     }
   }
 
+  function plainText() {
+    return segments.map((s) => (s.label ? `[${s.label}]` : s.text)).join("");
+  }
+
   async function handleCopy() {
-    const plain = segments.map((s) => (s.label ? `[${s.label}]` : s.text)).join("");
-    await navigator.clipboard.writeText(plain);
+    await navigator.clipboard.writeText(plainText());
     setCopied(true);
+  }
+
+  function handleDownload() {
+    const url = URL.createObjectURL(new Blob([plainText()], { type: "text/plain" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "redacted.txt";
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   const count = segments.filter((s) => s.label).length;
@@ -59,14 +94,20 @@ export default function App() {
         <section className="panel">
           <div className="panel-header">
             <h2>Original</h2>
-            <button className="secondary" onClick={() => updateText(EXAMPLE)}>
-              Load example
-            </button>
+            <div className="actions">
+              <label className="file-button">
+                Upload file
+                <input type="file" accept=".pdf,.docx,.txt" onChange={handleFile} />
+              </label>
+              <button className="secondary" onClick={() => updateText(EXAMPLE)}>
+                Load example
+              </button>
+            </div>
           </div>
           <textarea
             aria-label="Original text"
             value={text}
-            maxLength={20000}
+            maxLength={100000}
             placeholder="Paste your text here"
             onChange={(e) => updateText(e.target.value)}
           />
@@ -78,9 +119,14 @@ export default function App() {
         <section className="panel">
           <div className="panel-header">
             <h2>Redacted</h2>
-            <button className="secondary" onClick={handleCopy} disabled={!segments.length}>
-              {copied ? "Copied" : "Copy text"}
-            </button>
+            <div className="actions">
+              <button className="secondary" onClick={handleCopy} disabled={!segments.length}>
+                {copied ? "Copied" : "Copy text"}
+              </button>
+              <button className="secondary" onClick={handleDownload} disabled={!segments.length}>
+                Download
+              </button>
+            </div>
           </div>
           <div className="output">
             {segments.length === 0 && <span className="muted">Results will show here.</span>}
