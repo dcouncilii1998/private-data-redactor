@@ -5,7 +5,7 @@ A web app that finds personal information in documents and blacks it out before 
 It detects names, emails, phone numbers, street addresses, postal codes, SINs and card numbers. You can paste text or upload a PDF, Word or text file.
 
 Built with FastAPI, spaCy, React and TypeScript.
-
+Live demo: https://private-data-redactor.vercel.app
 ## Accuracy
 
 Tested on 206 generated documents. An item only counts if all of it was blacked out.
